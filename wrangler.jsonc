@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "subtrack",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {"directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"]},
+  "d1_databases": [{"binding": "DB", "database_name": "subtrack", "database_id": "329763eb-5fea-4397-a31d-8db0d43b3724", "migrations_dir": "migrations"}],
+  "triggers": {"crons": ["0 7 * * *"]}
+}
