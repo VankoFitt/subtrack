@@ -1,43 +1,31 @@
-# SubTrack
+# SubTrack · Subscription tracker
 
-Личен тракер за месечни абонаменти: име, цена в EUR, дата на изтичане, активен/неактивен статус, редактиране и изтриване. Сумата включва само активните планове. Изтекъл план остава активен, докато не смениш статуса му; датите се обновяват ръчно след подновяване.
+[Try the English demo](https://subtrack.vankata034.chatgpt.site/?lang=en&demo=1) · [Current source](subtrack-sites/) · [Automated tests](subtrack-sites/tests/app.test.mjs)
 
-## Проба без акаунт
+Track recurring costs, see which payments are due soon and test how cancelling a plan changes your monthly total. The demo uses browser storage and sends no email. No account is required.
 
-С наличен Node.js изпълни `node preview.mjs` в тази папка и отвори http://127.0.0.1:8787. Избери „Разгледай локалната демо версия“. Демо режимът пази данни само в localStorage на браузъра и не изпраща имейли. Изчистването на данните на браузъра изтрива демо записите. Не използвай двоен клик върху index.html — JavaScript модулите изискват HTTP сървър.
+![SubTrack demo with two subscriptions and a monthly total](docs/preview.webp)
 
-## Качване в собствен Cloudflare акаунт
+## Try a test case
 
-За първоначалното публикуване е нужен Node.js с npm на машината, която качва проекта. Крайният потребител не инсталира нищо. Приложението е Worker с D1 и статични файлове, а не само ZIP за Cloudflare Pages.
+1. Note the monthly total and the number of active plans.
+2. Add a monthly subscription for €10. The total should rise by €10 and the count by one.
+3. Deactivate the plan. Both figures should return to their starting values.
+4. Reload the page to check that the change persists in the same browser.
 
-1. Отвори терминал в тази папка и изпълни `npm install`.
-2. `npx wrangler login`
-3. `npx wrangler d1 create subtrack`
-4. Постави върнатия database_id в `wrangler.jsonc` на мястото на `REPLACE_WITH_D1_DATABASE_ID`.
-5. `npx wrangler d1 migrations apply subtrack --remote`
-6. `npx wrangler secret put APP_PASSWORD` — въведи дълга уникална парола. Не я записвай в кода. Това е приложение за един собственик с една обща парола, не услуга с отделни потребителски профили.
-7. `npx wrangler deploy`
-8. Отвори върнатия HTTPS адрес и влез с паролата.
+## Implementation and tests
 
-## Автоматични имейли
+The [current application](subtrack-sites/) separates subscription calculations from the browser interface and the server-side worker. SQL migrations track database changes. The Node.js tests cover billing periods, storage failures, account isolation and reminder processing.
 
-Подготвена е интеграция с Resend. Трябват акаунт, API ключ и разрешен адрес на подателя. За общо изпращане е нужен потвърден домейн; ограниченията на тестовия режим и текущата безплатна квота се проверяват в акаунта. Домейнът може да има отделна цена.
+Run the suite from the repository root with a recent version of Node.js.
 
-1. `npx wrangler secret put RESEND_API_KEY`
-2. `npx wrangler secret put EMAIL_FROM` — например `SubTrack <hello@your-domain.com>`.
-3. `npx wrangler deploy`
-4. Запиши имейла си в приложението.
+```sh
+cd subtrack-sites
+node --test tests/app.test.mjs
+```
 
-Cloudflare Cron изпълнява проверка всеки ден в 07:00 UTC (09:00 зимно / 10:00 лятно българско време). Дните се изчисляват спрямо Europe/Sofia. Изпращат се напомняния 5, 4, 3, 2 и 1 ден преди изтичане, без съобщение в деня на изтичане. Плановете с еднакъв брой оставащи дни се групират в един имейл с името и цената на всеки. Няма изпращане за неактивни планове. Празен имейл изключва известията. Не се наваксват пропуснати минали дни.
+For a local demo, run `python -m http.server 8000 --directory public` from inside `subtrack-sites` and open [demo mode](http://localhost:8000/?lang=en&demo=1). Account features require a configured backend.
 
-Успешните изпращания се записват в D1; idempotency ключът на доставчика предпазва и при непосредствен повторен опит. При грешка провери Workers logs и Resend; следващият дневен запуск обработва съответния текущ ден. Имейлите не са активирани и не са проверени с реален доставчик, докато не се зададат тези настройки.
+## Repository layout
 
-## Разработка и проверки
-
-`node --test tests/*.test.mjs` (Node.js 24) проверява сумите, датите, API операциите и напомнянията с временна SQLite база и симулиран имейл доставчик.
-
-За пълна локална разработка: `npx wrangler d1 migrations apply subtrack --local`; създай `.dev.vars` с `APP_PASSWORD="local-password"`, след което `npm run dev`. Не добавяй истински имейл ключ при локално тестване на Cron.
-
-Няма производствени JavaScript зависимости, изображения или тежки библиотеки. Google Fonts е незадължителен външен шрифт; интерфейсът работи и със системния шрифт. Качи само проекта, без node_modules, .wrangler и .dev.vars. Базата се съхранява отделно от файловете. Проектът няма зададен лимит на редовете, но важат ресурсните квоти на Cloudflare. Направен е за лично ползване; за голям брой записи ще трябват странициране и пакетна обработка на известията.
-
-Документация: https://developers.cloudflare.com/workers/wrangler/configuration/ · https://developers.cloudflare.com/d1/ · https://resend.com/docs
+The deployed version lives in **`subtrack-sites/`**. The root-level worker and its configuration belong to the earlier Cloudflare version. See [the original setup guide](docs/legacy-setup.md) for that version.
