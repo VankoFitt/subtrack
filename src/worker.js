@@ -1,3 +1,4 @@
+import { parseBackup, uniqueImports } from '../public/domain.js';
 import { daysLeft, todaySofia, validateSubscription } from './domain.js';
 const json = (data, status=200) => Response.json(data, {status, headers:{'Cache-Control':'no-store'}});
 async function authenticated(request, env) {
@@ -24,6 +25,17 @@ export default {
         const {results} = await env.DB.prepare('SELECT * FROM subscriptions ORDER BY rowid').all();
         const settings = await env.DB.prepare('SELECT email FROM settings WHERE id=1').first();
         return json({subscriptions:results.map(s=>({...s,active:!!s.active})),email:settings.email,emailConfigured:!!(env.RESEND_API_KEY && env.EMAIL_FROM)});
+      }
+      if (url.pathname === '/api/import' && request.method === 'POST') {
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).length > 1000000) return json({error:'Архивът трябва да е до 1 MB.'},400);
+        let items;
+        try { items = parseBackup(JSON.parse(raw)); }
+        catch (error) { return json({error:error instanceof SyntaxError ? 'Невалиден JSON архив.' : error.message},400); }
+        const {results} = await env.DB.prepare('SELECT * FROM subscriptions ORDER BY rowid').all();
+        const fresh = uniqueImports(items, results.map(item => ({...item, active:!!item.active})));
+        if (fresh.length) await env.DB.batch(fresh.map(item => env.DB.prepare('INSERT INTO subscriptions(id,name,cents,expires,active) VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),item.name,item.cents,item.expires,+item.active)));
+        return json({added:fresh.length, skipped:items.length-fresh.length});
       }
       if (url.pathname === '/api/settings' && request.method === 'PUT') {
         const {email} = await request.json();

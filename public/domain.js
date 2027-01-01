@@ -14,3 +14,25 @@ export function validateSubscription(value) {
   return { name, cents: value.cents, expires, active: value.active };
 }
 export function totalCents(items) { return items.reduce((total,s) => total + (s.active ? s.cents : 0),0); }
+
+export function parseBackup(value) {
+  if (!value || value.format !== 'subtrack' || value.version !== 1 || !Array.isArray(value.subscriptions) || value.subscriptions.length > 500) {
+    throw new Error('Избери SubTrack JSON архив с до 500 абонамента.');
+  }
+  return value.subscriptions.map(item => {
+    if (!item || typeof item !== 'object') throw new Error('Невалиден абонамент в архива.');
+    return validateSubscription(item);
+  });
+}
+export function subscriptionKey(item) {
+  return JSON.stringify([item.name.trim().toLocaleLowerCase('bg'), item.cents, item.expires, item.active]);
+}
+export function uniqueImports(items, existing) {
+  const seen = new Set(existing.map(subscriptionKey));
+  return items.filter(item => {
+    const key = subscriptionKey(item);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}

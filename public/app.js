@@ -1,4 +1,4 @@
-import { daysLeft, totalCents, todaySofia } from './domain.js';
+import { daysLeft, totalCents, todaySofia, parseBackup, uniqueImports } from './domain.js';
 const $ = id => document.getElementById(id);
 let subscriptions=[], email='', demo=false, editing=null, auth='', emailConfigured=false;
 const money = cents => new Intl.NumberFormat('bg-BG',{style:'currency',currency:'EUR'}).format(cents/100);
@@ -105,3 +105,41 @@ $('demo').onclick=()=>{demo=true;try{const saved=JSON.parse(localStorage.getItem
 $('mode').onclick=()=>{if(!demo){auth='';subscriptions=[];email='';render();}else{demo=false;subscriptions=[];email='';render();}$('login-error').textContent='';$('login').showModal();};
 $('login').addEventListener('cancel',e=>e.preventDefault());
 render();$('login').showModal();
+
+const backup = items => ({format:'subtrack', version:1, subscriptions:items.map(({name,cents,expires,active})=>({name,cents,expires,active}))});
+$('export').onclick = () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(backup(subscriptions),null,2)],{type:'application/json'}));
+  const link = document.createElement('a'); link.href=url; link.download=`subtrack-${todaySofia()}.json`; link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+let pendingImports=[];
+$('import').onclick=()=>{ $('backup-file').value=''; $('backup-file').click(); };
+$('backup-file').onchange=async()=>{
+  const file=$('backup-file').files[0]; if(!file) return;
+  try {
+    if(file.size>1000000) throw new Error('Архивът трябва да е до 1 MB.');
+    pendingImports=parseBackup(JSON.parse(await file.text()));
+    const fresh=uniqueImports(pendingImports,subscriptions);
+    $('import-summary').textContent=`Нови: ${fresh.length}. Дубликати за пропускане: ${pendingImports.length-fresh.length}.`;
+    $('import-preview').replaceChildren(...fresh.map(item=>node('p','',`${item.name} — ${money(item.cents)} — ${item.expires} — ${item.active?'Активен':'Неактивен'}`)));
+    $('import-error').textContent=''; $('import-confirm').hidden=!fresh.length; $('import-dialog').showModal();
+  } catch(error) { notify(error instanceof SyntaxError?'Невалиден JSON архив.':error.message,true); }
+};
+$('import-close').onclick=()=>{pendingImports=[];$('import-dialog').close();};
+$('import-confirm').onclick=async()=>{
+  let added=0,skipped=0;
+  const saved=await mutate(async()=>{
+    if(demo){const fresh=uniqueImports(pendingImports,subscriptions);added=fresh.length;skipped=pendingImports.length-added;subscriptions=[...subscriptions,...fresh.map(item=>({...item,id:crypto.randomUUID()}))];}
+    else {const result=await api('import','POST',backup(pendingImports));added=result.added;skipped=result.skipped;await load();}
+  },error=>{$('import-error').textContent=error.message;});
+  if(saved){pendingImports=[];$('import-dialog').close();notify(`Добавени: ${added}. Пропуснати дубликати: ${skipped}.`);}
+};
+$('import-dialog').addEventListener('cancel',event=>{if(busy)event.preventDefault();});
+$('examples').onclick=()=>{
+  const dateAfter=days=>new Date(Date.parse(todaySofia())+days*86400000).toISOString().slice(0,10);
+  const examples=[{name:'Примерен музикален план',cents:999,expires:dateAfter(1),active:true},{name:'Примерен видео план',cents:1499,expires:dateAfter(20),active:true},{name:'Примерен облачен план',cents:299,expires:dateAfter(10),active:false}];
+  $('examples-list').replaceChildren(...examples.map(item=>node('p','',`${item.name} — ${money(item.cents)} / месец — ${item.active?'Активен':'Неактивен'} — ${daysLeft(item.expires)===1?'Изтича утре':item.expires}`)));
+  $('examples-total').textContent=`Общо за активните примери: ${money(totalCents(examples))} / месец`;
+  $('examples-dialog').showModal();
+};
+$('examples-close').onclick=()=>$('examples-dialog').close();
